@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Big Mac Index — Interactive World Map</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #1a1d27;
+    --border: #2a2d3e;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --accent: #60a5fa;
+    --over: #ef4444;
+    --under: #22c55e;
+    --hover-bg: rgba(255,255,255,0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+  header {
+    padding: 14px 24px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -.3px;
+  }
+  header span.sub {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    min-height: 0;
+  }
+  #map-section {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 16px;
+    gap: 10px;
+  }
+  #slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 18px;
+    flex-wrap: wrap;
+  }
+  #slider-wrap label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  #year-slider {
+    flex: 1;
+    min-width: 160px;
+    appearance: none;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  #year-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 0 3px rgba(96,165,250,.2);
+  }
+  #year-display {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--accent);
+    min-width: 40px;
+    text-align: right;
+  }
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  #legend-svg { flex-shrink: 0; }
+  #map-container {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    position: relative;
+    overflow: hidden;
+    min-height: 320px;
+  }
+  #map-container svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .country {
+    stroke: #1e2235;
+    stroke-width: 0.4px;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .country:hover { opacity: .78; stroke-width: 1.2px; stroke: #fff; }
+  .country.selected { stroke: #fff; stroke-width: 1.8px; }
+  .graticule { fill: none; stroke: #1e2235; stroke-width: .3px; }
+  .sphere { fill: #141827; }
+  /* Side panel */
+  #side-panel {
+    width: 340px;
+    min-width: 260px;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    padding: 14px;
+    gap: 14px;
+    overflow: hidden;
+  }
+  #chart-section h3, #table-section h3 {
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  #chart-section {
+    flex-shrink: 0;
+  }
+  #trend-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+    min-height: 1.2em;
+  }
+  #trend-chart {
+    background: var(--bg);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  #table-section {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+  }
+  #table-controls {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  #table-search {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 0.78rem;
+    outline: none;
+  }
+  #table-search:focus { border-color: var(--accent); }
+  #table-wrap {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  #table-wrap::-webkit-scrollbar { width: 4px; }
+  #table-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+  }
+  th {
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    padding: 5px 6px;
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: .04em;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+    border-bottom: 1px solid var(--border);
+  }
+  th:hover { color: var(--text); }
+  th .sort-icon { margin-left: 3px; opacity: .5; }
+  th.active .sort-icon { opacity: 1; color: var(--accent); }
+  td {
+    padding: 5px 6px;
+    border-bottom: 1px solid rgba(42,45,62,.6);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 120px;
+  }
+  tr:hover td { background: var(--hover-bg); }
+  tr.selected-row td { background: rgba(96,165,250,.12); }
+  .val-cell { font-weight: 600; }
+  /* Tooltip */
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: rgba(15,17,23,.96);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 0.8rem;
+    line-height: 1.65;
+    z-index: 999;
+    max-width: 230px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 32px rgba(0,0,0,.5);
+    display: none;
+  }
+  #tooltip .tt-name {
+    font-weight: 700;
+    font-size: .9rem;
+    margin-bottom: 4px;
+  }
+  #tooltip .tt-row { display: flex; justify-content: space-between; gap: 12px; }
+  #tooltip .tt-label { color: var(--muted); }
+  #tooltip .tt-val { font-weight: 600; }
+  .over { color: var(--over); }
+  .under { color: var(--under); }
+  /* Loading */
+  #loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: var(--panel);
+    z-index: 10;
+    border-radius: 12px;
+  }
+  .spinner {
+    width: 36px; height: 36px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { font-size: .85rem; color: var(--muted); }
+  /* Responsive */
+  @media (max-width: 768px) {
+    .main { flex-direction: column; }
+    #side-panel { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+  }
+  .no-data { fill: #1e2235; }
+  .source-note {
+    font-size: .68rem;
+    color: var(--muted);
+    padding: 6px 16px;
+    text-align: right;
+    border-top: 1px solid var(--border);
+  }
+  .source-note a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🍔 Big Mac Index — Currency Valuation Map</h1>
+    <span class="sub">Implied over/undervaluation of currencies vs. the US Dollar (The Economist)</span>
+  </div>
+</header>
+
+<div class="main">
+  <div id="map-section">
+    <!-- Slider -->
+    <div id="slider-wrap">
+      <label>YEAR</label>
+      <input type="range" id="year-slider" min="2000" max="2025" step="1" value="2024"/>
+      <span id="year-display">2024</span>
+      <div class="legend-row">
+        <span style="color:var(--under)">■ Undervalued</span>
+        <svg id="legend-svg" width="120" height="14">
+          <defs>
+            <linearGradient id="legGrad" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0%" stop-color="#22c55e"/>
+              <stop offset="50%" stop-color="#94a3b8"/>
+              <stop offset="100%" stop-color="#ef4444"/>
+            </linearGradient>
+          </defs>
+          <rect x="0" y="3" width="120" height="8" rx="4" fill="url(#legGrad)"/>
+        </svg>
+        <span style="color:var(--over)">■ Overvalued</span>
+      </div>
+    </div>
+    <!-- Map -->
+    <div id="map-container">
+      <div id="loading"><div class="spinner"></div><p>Loading data…</p></div>
+      <svg id="world-svg"></svg>
+    </div>
+  </div>
+
+  <!-- Side Panel -->
+  <div id="side-panel">
+    <div id="chart-section">
+      <h3>Valuation Trend</h3>
+      <div id="trend-title">Click a country to see its trend</div>
+      <svg id="trend-chart" width="308" height="150"></svg>
+    </div>
+    <div id="table-section">
+      <h3>Country Rankings — <span id="table-year-label">2024</span></h3>
+      <div id="table-controls">
+        <input id="table-search" type="text" placeholder="Search country…"/>
+      </div>
+      <div id="table-wrap">
+        <table id="rankings-table">
+          <thead>
+            <tr>
+              <th data-col="rank"># <span class="sort-icon">↕</span></th>
+              <th data-col="name">Country <span class="sort-icon">↕</span></th>
+              <th data-col="local_price">Local $ <span class="sort-icon">↕</span></th>
+              <th data-col="dollar_price">USD $ <span class="sort-icon">↕</span></th>
+              <th data-col="USD_raw" class="active">Val% <span class="sort-icon active">↓</span></th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+<div class="source-note">
+  Data: <a href="https://github.com/TheEconomist/big-mac-data" target="_blank">TheEconomist/big-mac-data</a> &nbsp;|&nbsp; Map: Natural Earth via world-atlas
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script>
+// ─── ISO alpha-3 → TopoJSON numeric ID ───────────────────────────────────────
+const ISO3_TO_NUM = {
+  AFG:'004',AGO:'024',ALB:'008',AND:'020',ARE:'784',ARG:'032',ARM:'051',ATG:'028',
+  AUS:'036',AUT:'040',AZE:'031',BDI:'108',BEL:'056',BEN:'204',BFA:'854',BGD:'050',
+  BGR:'100',BHR:'048',BHS:'044',BIH:'070',BLR:'112',BLZ:'084',BOL:'068',BRA:'076',
+  BRB:'052',BRN:'096',BTN:'064',BWA:'072',CAF:'140',CAN:'124',CHE:'756',CHL:'152',
+  CHN:'156',CIV:'384',CMR:'120',COD:'180',COG:'178',COL:'170',COM:'174',CPV:'132',
+  CRI:'188',CUB:'192',CYP:'196',CZE:'203',DEU:'276',DJI:'262',DMA:'212',DNK:'208',
+  DOM:'214',DZA:'012',ECU:'218',EGY:'818',ERI:'232',ESP:'724',EST:'233',ETH:'231',
+  FIN:'246',FJI:'242',FRA:'250',GAB:'266',GBR:'826',GEO:'268',GHA:'288',GIN:'324',
+  GMB:'270',GNB:'624',GRC:'300',GTM:'320',GUY:'328',HND:'340',HRV:'191',HTI:'332',
+  HUN:'348',IDN:'360',IND:'356',IRL:'372',IRN:'364',IRQ:'368',ISL:'352',ISR:'376',
+  ITA:'380',JAM:'388',JOR:'400',JPN:'392',KAZ:'398',KEN:'404',KGZ:'417',KHM:'116',
+  KIR:'296',KNA:'659',KOR:'410',KWT:'414',LAO:'418',LBN:'422',LBR:'430',LBY:'434',
+  LCA:'662',LIE:'438',LKA:'144',LSO:'426',LTU:'440',LUX:'442',LVA:'428',MAR:'504',
+  MCO:'492',MDA:'498',MDG:'450',MDV:'462',MEX:'484',MHL:'584',MKD:'807',MLI:'466',
+  MLT:'470',MMR:'104',MNG:'496',MOZ:'508',MRT:'478',MUS:'480',MWI:'454',MYS:'458',
+  NAM:'516',NER:'562',NGA:'566',NIC:'558',NLD:'528',NOR:'578',NPL:'524',NRU:'520',
+  NZL:'554',OMN:'512',PAK:'586',PAN:'591',PER:'604',PHL:'608',PLW:'585',PNG:'598',
+  POL:'616',PRT:'620',PRY:'600',QAT:'634',ROU:'642',RUS:'643',RWA:'646',SAU:'682',
+  SDN:'729',SEN:'686',SGP:'702',SLB:'090',SLE:'694',SLV:'222',SMR:'674',SOM:'706',
+  SRB:'688',SSD:'728',STP:'678',SUR:'740',SVK:'703',SVN:'705',SWE:'752',SWZ:'748',
+  SYC:'690',SYR:'760',TCD:'148',TGO:'768',THA:'764',TJK:'762',TKM:'795',TLS:'626',
+  TON:'776',TTO:'780',TUN:'788',TUR:'792',TUV:'798',TWN:'158',TZA:'834',UGA:'800',
+  UKR:'804',URY:'858',USA:'840',UZB:'860',VAT:'336',VCT:'670',VEN:'862',VNM:'704',
+  VUT:'548',WSM:'882',YEM:'887',ZAF:'710',ZMB:'894',ZWE:'716'
+};
+
+// Build reverse: numeric → iso_a3
+const NUM_TO_ISO3 = Object.fromEntries(Object.entries(ISO3_TO_NUM).map(([k,v])=>[v,k]));
+
+// ─── State ─────────────────────────────────────────────────────────────────
+let allData = [];          // parsed CSV rows
+let byDateCountry = {};    // { "2024-01": { "USA": rowObj, ... }, ... }
+let dates = [];            // sorted unique date strings
+let years = [];            // sorted unique years
+let selectedCountry = null;
+let selectedYear = 2024;
+let sortCol = 'USD_raw';
+let sortAsc = false;
+let searchText = '';
+let worldGeo = null;
+let svg, path, projection;
+
+// ─── Color scale ──────────────────────────────────────────────────────────
+const colorScale = d3.scaleDiverging()
+  .domain([-1, 0, 1])
+  .interpolator(d3.interpolateRgbBasis(['#22c55e','#94a3b8','#ef4444']));
+
+function valColor(v) {
+  const clamped = Math.max(-1.5, Math.min(1.5, v));
+  return colorScale(clamped / 1.5);
+}
+
+// ─── Tooltip ──────────────────────────────────────────────────────────────
+const ttEl = document.getElementById('tooltip');
+function showTooltip(e, row) {
+  const pct = (row.USD_raw * 100).toFixed(1);
+  const sign = row.USD_raw >= 0 ? '+' : '';
+  const cls = row.USD_raw >= 0 ? 'over' : 'under';
+  const word = row.USD_raw >= 0 ? 'Overvalued' : 'Undervalued';
+  ttEl.innerHTML = `
+    <div class="tt-name">${row.name}</div>
+    <div class="tt-row"><span class="tt-label">Local price</span><span class="tt-val">${(+row.local_price).toFixed(2)} ${row.currency_code}</span></div>
+    <div class="tt-row"><span class="tt-label">USD price</span><span class="tt-val">$${(+row.dollar_price).toFixed(2)}</span></div>
+    <div class="tt-row"><span class="tt-label">Valuation</span><span class="tt-val ${cls}">${sign}${pct}%</span></div>
+    <div class="tt-row"><span class="tt-label">&nbsp;</span><span class="tt-val ${cls}">${word}</span></div>
+    <div class="tt-row" style="margin-top:4px;font-size:.7rem;color:var(--muted)"><span>vs. USD • Raw Index</span></div>`;
+  ttEl.style.display = 'block';
+  moveTooltip(e);
+}
+function moveTooltip(e) {
+  const x = e.clientX, y = e.clientY;
+  const w = ttEl.offsetWidth, h = ttEl.offsetHeight;
+  ttEl.style.left = (x + 14 + w > window.innerWidth ? x - w - 14 : x + 14) + 'px';
+  ttEl.style.top  = (y + 14 + h > window.innerHeight ? y - h - 14 : y + 14) + 'px';
+}
+function hideTooltip() { ttEl.style.display = 'none'; }
+
+// ─── Main init ────────────────────────────────────────────────────────────
+async function init() {
+  const [csvText, world] = await Promise.all([
+    fetch('https://raw.githubusercontent.com/TheEconomist/big-mac-data/master/output-data/big-mac-full-index.csv').then(r=>r.text()),
+    fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(r=>r.json())
+  ]);
+
+  worldGeo = world;
+
+  // Parse CSV
+  const parsed = d3.csvParse(csvText);
+  allData = parsed.filter(d => d.iso_a3 !== 'EUZ' && d.USD_raw !== '');
+  // numerify
+  allData.forEach(d => {
+    d.local_price = +d.local_price;
+    d.dollar_price = +d.dollar_price;
+    d.dollar_ex = +d.dollar_ex;
+    d.USD_raw = +d.USD_raw;
+    d.year = +d.date.slice(0,4);
+  });
+
+  // Build date index
+  allData.forEach(d => {
+    const key = d.date.slice(0,7); // "YYYY-MM"
+    if (!byDateCountry[key]) byDateCountry[key] = {};
+    byDateCountry[key][d.iso_a3] = d;
+  });
+
+  dates = Object.keys(byDateCountry).sort();
+  years = [...new Set(allData.map(d=>d.year))].sort((a,b)=>a-b);
+
+  // Setup slider
+  const slider = document.getElementById('year-slider');
+  slider.min = years[0];
+  slider.max = years[years.length-1];
+  selectedYear = Math.min(2024, years[years.length-1]);
+  slider.value = selectedYear;
+  document.getElementById('year-display').textContent = selectedYear;
+
+  slider.addEventListener('input', () => {
+    selectedYear = +slider.value;
+    document.getElementById('year-display').textContent = selectedYear;
+    document.getElementById('table-year-label').textContent = selectedYear;
+    update();
+  });
+
+  // Build map
+  buildMap();
+  update();
+
+  document.getElementById('loading').style.display = 'none';
+}
+
+// ─── Get data for a year (latest date in that year) ───────────────────────
+function getYearData(year) {
+  const matching = dates.filter(d => d.startsWith(year + '-'));
+  if (!matching.length) return {};
+  const latest = matching[matching.length-1];
+  return byDateCountry[latest] || {};
+}
+
+// ─── Build map ────────────────────────────────────────────────────────────
+function buildMap() {
+  const container = document.getElementById('map-container');
+  const W = container.clientWidth || 800;
+  const H = container.clientHeight || 480;
+
+  svg = d3.select('#world-svg')
+    .attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('preserveAspectRatio', 'xMidYMid meet');
+
+  projection = d3.geoNaturalEarth1()
+    .scale(W / 6.3)
+    .translate([W/2, H/2]);
+
+  path = d3.geoPath().projection(projection);
+
+  // Sphere background
+  svg.append('path')
+    .datum({type:'Sphere'})
+    .attr('class','sphere')
+    .attr('d', path);
+
+  // Graticule
+  svg.append('path')
+    .datum(d3.geoGraticule()())
+    .attr('class','graticule')
+    .attr('d', path);
+
+  // Countries
+  const countries = topojson.feature(worldGeo, worldGeo.objects.countries);
+  svg.selectAll('.country')
+    .data(countries.features)
+    .enter().append('path')
+    .attr('class','country')
+    .attr('d', path)
+    .attr('id', d => 'c-' + d.id)
+    .on('mouseover', function(event, d) {
+      const iso3 = NUM_TO_ISO3[String(d.id).padStart(3,'0')];
+      const yearData = getYearData(selectedYear);
+      const row = iso3 ? yearData[iso3] : null;
+      if (row) showTooltip(event, row);
+    })
+    .on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip)
+    .on('click', function(event, d) {
+      const iso3 = NUM_TO_ISO3[String(d.id).padStart(3,'0')];
+      if (!iso3) return;
+      const yearData = getYearData(selectedYear);
+      if (!yearData[iso3]) return;
+      selectCountry(iso3);
+    });
+
+  // Zoom
+  const zoom = d3.zoom()
+    .scaleExtent([0.8, 8])
+    .on('zoom', ({transform}) => {
+      svg.selectAll('.country, .graticule, .sphere').attr('transform', transform);
+    });
+  d3.select('#map-container').call(zoom);
+}
+
+// ─── Update everything ────────────────────────────────────────────────────
+function update() {
+  updateMap();
+  updateTable();
+  if (selectedCountry) drawTrend(selectedCountry);
+}
+
+function updateMap() {
+  const yearData = getYearData(selectedYear);
+  svg.selectAll('.country')
+    .attr('fill', function(d) {
+      const iso3 = NUM_TO_ISO3[String(d.id).padStart(3,'0')];
+      const row = iso3 ? yearData[iso3] : null;
+      if (!row) return '#1e2235';
+      return valColor(row.USD_raw);
+    });
+}
+
+// ─── Table ────────────────────────────────────────────────────────────────
+function updateTable() {
+  const yearData = getYearData(selectedYear);
+  let rows = Object.values(yearData);
+  if (searchText) {
+    const q = searchText.toLowerCase();
+    rows = rows.filter(r => r.name.toLowerCase().includes(q) || r.iso_a3.toLowerCase().includes(q));
+  }
+  rows.sort((a,b) => {
+    let av = a[sortCol], bv = b[sortCol];
+    if (sortCol === 'name') return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+    av = +av; bv = +bv;
+    return sortAsc ? av - bv : bv - av;
+  });
+  // add rank by USD_raw desc
+  const allSorted = Object.values(yearData).sort((a,b)=>b.USD_raw-a.USD_raw);
+  const rankMap = {};
+  allSorted.forEach((r,i) => rankMap[r.iso_a3] = i+1);
+
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = '';
+  rows.forEach(row => {
+    const pct = (row.USD_raw * 100).toFixed(1);
+    const sign = row.USD_raw >= 0 ? '+' : '';
+    const cls = row.USD_raw >= 0 ? 'over' : 'under';
+    const tr = document.createElement('tr');
+    if (row.iso_a3 === selectedCountry) tr.className = 'selected-row';
+    tr.innerHTML = `
+      <td>${rankMap[row.iso_a3]}</td>
+      <td title="${row.name}">${row.name}</td>
+      <td>${(+row.local_price).toFixed(2)}<small style="color:var(--muted)"> ${row.currency_code}</small></td>
+      <td>$${(+row.dollar_price).toFixed(2)}</td>
+      <td class="val-cell ${cls}">${sign}${pct}%</td>`;
+    tr.addEventListener('click', () => selectCountry(row.iso_a3));
+    tbody.appendChild(tr);
+  });
+}
+
+// Table sorting
+document.querySelectorAll('#rankings-table th').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (sortCol === col) sortAsc = !sortAsc;
+    else { sortCol = col; sortAsc = col === 'name'; }
+    document.querySelectorAll('#rankings-table th').forEach(t => {
+      t.classList.remove('active');
+      t.querySelector('.sort-icon').textContent = '↕';
+    });
+    th.classList.add('active');
+    th.querySelector('.sort-icon').textContent = sortAsc ? '↑' : '↓';
+    updateTable();
+  });
+});
+
+document.getElementById('table-search').addEventListener('input', e => {
+  searchText = e.target.value;
+  updateTable();
+});
+
+// ─── Select country ────────────────────────────────────────────────────────
+function selectCountry(iso3) {
+  selectedCountry = iso3;
+  svg.selectAll('.country').classed('selected', false);
+  const num = ISO3_TO_NUM[iso3];
+  if (num) svg.select('#c-' + (+num)).classed('selected', true);
+  updateTable();
+  drawTrend(iso3);
+  // scroll to selected row
+  const selRow = document.querySelector('#table-body tr.selected-row');
+  if (selRow) selRow.scrollIntoView({block:'nearest'});
+}
+
+// ─── Trend chart ───────────────────────────────────────────────────────────
+function drawTrend(iso3) {
+  const rows = allData.filter(d => d.iso_a3 === iso3).sort((a,b)=>a.date.localeCompare(b.date));
+  if (!rows.length) return;
+  const name = rows[0].name;
+  document.getElementById('trend-title').textContent = name;
+
+  const svgEl = document.getElementById('trend-chart');
+  const W = svgEl.clientWidth || 308;
+  const H = 150;
+  const m = {top:16, right:14, bottom:28, left:44};
+  const iw = W - m.left - m.right;
+  const ih = H - m.top - m.bottom;
+
+  const chartSvg = d3.select('#trend-chart')
+    .attr('width', W)
+    .attr('height', H);
+  chartSvg.selectAll('*').remove();
+
+  const g = chartSvg.append('g').attr('transform', `translate(${m.left},${m.top})`);
+
+  const xScale = d3.scaleTime()
+    .domain(d3.extent(rows, d => new Date(d.date)))
+    .range([0, iw]);
+
+  const yExtent = d3.extent(rows, d => d.USD_raw);
+  const yPad = (yExtent[1] - yExtent[0]) * 0.15 || 0.1;
+  const yScale = d3.scaleLinear()
+    .domain([yExtent[0]-yPad, yExtent[1]+yPad])
+    .range([ih, 0]);
+
+  // Grid lines
+  g.append('g')
+    .attr('class','grid')
+    .call(d3.axisLeft(yScale).ticks(4).tickSize(-iw).tickFormat(''))
+    .selectAll('line').attr('stroke','#2a2d3e').attr('stroke-dasharray','3,3');
+  g.selectAll('.grid .domain').remove();
+
+  // Zero line
+  if (yScale.domain()[0] < 0 && yScale.domain()[1] > 0) {
+    g.append('line')
+      .attr('x1',0).attr('x2',iw)
+      .attr('y1',yScale(0)).attr('y2',yScale(0))
+      .attr('stroke','#475569').attr('stroke-width',.8).attr('stroke-dasharray','4,2');
+    g.append('text')
+      .attr('x',iw+2).attr('y',yScale(0)+4)
+      .attr('fill','#475569').attr('font-size','9px').text('0');
+  }
+
+  // Area
+  const area = d3.area()
+    .x(d => xScale(new Date(d.date)))
+    .y0(yScale(Math.max(yScale.domain()[0], 0)))
+    .y1(d => yScale(d.USD_raw))
+    .curve(d3.curveMonotoneX);
+
+  g.append('path')
+    .datum(rows)
+    .attr('fill', d => {
+      const avg = d3.mean(rows, r=>r.USD_raw);
+      return avg >= 0 ? 'rgba(239,68,68,.15)' : 'rgba(34,197,94,.15)';
+    })
+    .attr('d', area);
+
+  // Line (colored per segment)
+  const line = d3.line()
+    .x(d => xScale(new Date(d.date)))
+    .y(d => yScale(d.USD_raw))
+    .curve(d3.curveMonotoneX);
+
+  // Draw line with gradient color
+  const defs = chartSvg.append('defs');
+  const linGrad = defs.append('linearGradient').attr('id','lineGrad')
+    .attr('gradientUnits','userSpaceOnUse')
+    .attr('x1', m.left).attr('x2', m.left+iw);
+  rows.forEach((r,i) => {
+    linGrad.append('stop')
+      .attr('offset', `${(i/(rows.length-1||1))*100}%`)
+      .attr('stop-color', r.USD_raw >= 0 ? '#ef4444' : '#22c55e');
+  });
+
+  g.append('path')
+    .datum(rows)
+    .attr('fill','none')
+    .attr('stroke','url(#lineGrad)')
+    .attr('stroke-width', 2)
+    .attr('d', line);
+
+  // Dots
+  g.selectAll('circle')
+    .data(rows.filter((_,i)=>i%2===0||i===rows.length-1))
+    .enter().append('circle')
+    .attr('cx', d => xScale(new Date(d.date)))
+    .attr('cy', d => yScale(d.USD_raw))
+    .attr('r', 2.5)
+    .attr('fill', d => d.USD_raw >= 0 ? '#ef4444' : '#22c55e')
+    .attr('stroke','var(--bg)').attr('stroke-width',1);
+
+  // Axes
+  g.append('g')
+    .attr('transform',`translate(0,${ih})`)
+    .call(d3.axisBottom(xScale).ticks(4).tickFormat(d3.timeFormat('%Y')))
+    .selectAll('text,line,path').attr('stroke','#475569').attr('fill','#8892a4').attr('font-size','9px');
+  g.select('.domain').remove();
+
+  g.append('g')
+    .call(d3.axisLeft(yScale).ticks(4).tickFormat(d=>d3.format('.0%')(d)))
+    .selectAll('text,line,path').attr('stroke','#475569').attr('fill','#8892a4').attr('font-size','9px');
+  g.select('.domain').remove();
+}
+
+// ─── Start ─────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  if (!worldGeo) return;
+  d3.select('#world-svg').selectAll('*').remove();
+  buildMap();
+  update();
+});
+
+init().catch(err => {
+  document.getElementById('loading').innerHTML = `<p style="color:#ef4444">Error loading data: ${err.message}</p>`;
+  console.error(err);
+});
+</script>
+</body>
+</html>
